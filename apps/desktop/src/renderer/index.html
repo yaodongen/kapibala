@@ -648,8 +648,6 @@ body.resizing, body.resizing *{ cursor:col-resize !important }
             overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .st-rnum{ flex:none; font-size:12.5px; font-weight:600; color:var(--st-accent);
           font-variant-numeric:tabular-nums; white-space:nowrap }
-/* 本期一次都没做过的压淡一档：是事实，不是催你 */
-.st-rnum.zero{ color:var(--st-dim) }
 /* 「完成 12/15 次」。数字分三层：完成数最大用重点色，斜杠和分母退到次要色，
    底下一道 4px 细条把比例说出来，做满时颜色深一档 —— 不弹窗、不打卡，只是看得清。
    align-self:center 是因为 .st-rhead 用 baseline 排标题，整块徽标不适合按基线对齐。 */
@@ -659,7 +657,6 @@ body.resizing, body.resizing *{ cursor:col-resize !important }
                font-variant-numeric:tabular-nums }
 .st-scoreline em{ font-style:normal; font-size:10.5px; color:var(--st-dim) }
 .st-scoreline b{ font-size:16px; font-weight:650; line-height:1; color:var(--st-accent) }
-.st-scoreline b.zero{ color:var(--st-dim) }
 .st-scoreline i{ font-style:normal; font-size:11.5px; color:var(--st-dim);
                  opacity:.6; margin:0 1px }
 .st-scoreline > span{ font-size:12.5px; color:var(--st-dim) }

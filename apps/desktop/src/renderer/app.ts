@@ -1027,13 +1027,21 @@ function statsHtml(st: Stats): string {
     `<span class="st-scale"><span>${esc(S.statsHeatLess)}</span>${
       [0, 1, 2, 3, 4].map(lv => `<i class="st-cell lv${lv}"></i>`).join('')
     }<span>${esc(S.statsHeatMore)}</span></span></div>`
-  // 这一屏按「本期几次」排，本期没做过的排在后面（仍留着，累计次数还在下面那行）
-  const rows = st.groups.length
-    ? [...st.groups]
-        .sort((a, b) => (inPeriod.get(b.key) ?? 0) - (inPeriod.get(a.key) ?? 0)
-          || b.count - a.count || b.lastAt - a.lastAt)
-        .map(g => statRow(g, inPeriod, expected, detail, pv)).join('')
-    : `<div class="st-empty"><b>${esc(S.statsEmpty)}</b><span>${esc(S.statsEmptySub)}</span></div>`
+  /**
+   * 这一屏只列**本期真的做过**的周期性任务：本期 0 次的整行不显示 —— 这一屏是回头看
+   * 「这一期做了些什么」，把上一期的结论原样再摆一遍只是噪音。周 / 月 / 年切到哪一期，
+   * 列表就只留那一期做过的；累计次数仍然写在留下的行下面，并没有抹掉。
+   * 过滤后一件不剩时给一句空状态，别留一个只有表头的空面板。
+   */
+  const shown = st.groups
+    .filter(g => (inPeriod.get(g.key) ?? 0) > 0)
+    .sort((a, b) => (inPeriod.get(b.key) ?? 0) - (inPeriod.get(a.key) ?? 0)
+      || b.count - a.count || b.lastAt - a.lastAt)
+  const rows = shown.length
+    ? shown.map(g => statRow(g, inPeriod, expected, detail, pv)).join('')
+    : `<div class="st-empty"><b>${esc(st.groups.length
+        ? S.statsEmptyPeriod : S.statsEmpty)}</b><span>${esc(st.groups.length
+        ? S.statsEmptyPeriodSub : S.statsEmptySub)}</span></div>`
 
   return `<div class="st-wrap">
     <div class="st-cards">${cards}</div>
@@ -1049,7 +1057,7 @@ function statsHtml(st: Stats): string {
     ${periodBar(pv)}
     ${chartPanel(pv)}
     <section class="st-panel st-rows-panel">
-      <div class="st-panelhead"><b>${esc(S.statsSection)}</b><span>${esc(S.statsSectionSub(st.groups.length))}</span></div>
+      <div class="st-panelhead"><b>${esc(S.statsSection)}</b><span>${esc(S.statsSectionSub(shown.length))}</span></div>
       <div class="st-rows">${rows}</div>
     </section>
   </div>`
@@ -1070,8 +1078,9 @@ function statRow(g: RepeatGroup, inPeriod: Map<string, number>, expected: Map<st
   // 补勾、漏勾后补做、或规则中途改过，分母可能被完成次数反超 —— 至少不小于已完成，
   // 避免出现「5/3 次」这种倒挂；进度条也一律夹在 100% 以内。
   const total = want === undefined ? null : Math.max(want, here)
+  // 列表里的行都至少在本期做过一次（0 次的行已经整行滤掉了），所以这儿不会有 0
   const score = total === null
-    ? `<span class="st-rnum${here ? '' : ' zero'}">${esc(S.statsTimes(here))}</span>`
+    ? `<span class="st-rnum">${esc(S.statsTimes(here))}</span>`
     : scoreBadge(here, total, want!)
   const series = detail.byGroup.get(g.key) ?? detail.buckets.map(() => 0)
   const max = Math.max(1, ...series)
@@ -1102,7 +1111,7 @@ function scoreBadge(done: number, total: number, ruleTotal: number): string {
   return `<span class="st-score${pct >= 100 ? ' full' : ''}" data-tip="${
     esc(S.statsExpectedTip(done, ruleTotal))}">` +
     `<span class="st-scoreline"><em>${esc(S.statsDoneWord)}</em>` +
-    `<b${done ? '' : ' class="zero"'}>${done}</b><i>/</i><span>${total}</span>` +
+    `<b>${done}</b><i>/</i><span>${total}</span>` +
     `<em>${esc(S.statsTimesUnit(total))}</em></span>` +
     `<span class="st-meter"><i style="width:${pct}%"></i></span></span>`
 }

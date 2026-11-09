@@ -2,6 +2,11 @@
 
 All notable changes to Kapibala, newest first. One entry per released version: date, version, one line per language. Dates follow the commit date of that version in git.
 
+## 1.12.10 — 2026-11-09
+
+- The recurring-task list on the Stats screen now includes only tasks completed in the selected period: rows with zero completions are hidden, the header count follows the rows actually shown, and an empty period says so instead of leaving a blank panel.
+- 统计页的「周期性任务分别做了几次」只列本期完成过的任务：本期 0 次的整行不再显示，标题里的件数跟着实际显示的行走，整块为空时写明「本期还没有完成过周期性任务」。
+
 ## 1.12.9 — 2026-11-08
 
 - A new **Stats** view counts how many times each recurring task has been done: three headline numbers (everything completed, recurring tasks, the last 30 days), a GitHub-style rolling 53-week grid and one row per recurring task with its count for the selected period, its all-time count and its first/last completion. Series are grouped by `seriesId`, so renaming one halfway through does not split it; same-title one-off tasks are not treated as recurring, though their completions still count in the totals. The detail pane shows the running count for a series and ticks it up as soon as you complete an occurrence, and nothing new is stored (it is all derived from `completedAt`; trashed or unchecked occurrences do not count as completions). One shared **Week / Month / Year** switch drives the capsule-bar chart and the task list: the chart spreads completions over the period, the list is sorted by that period's count, and each row carries the same bars for its own completions; previous/next arrows move through periods, and there is no day level. Each row also shows **"done N / M times"** with a progress bar: M is how many times the repeat rule scheduled in that period up to now, and deleting an occurrence does not shrink it. Recurring tasks whose current cycle is longer than 7 days stay out of this list, a series whose pending occurrence was trashed with nothing left to do drops out too, and the grid follows GitHub's contribution chart (53 rolling weeks ending with the current one). On this screen the detail pane is hidden, hovering a bar, a grid cell or the per-row score shows its count immediately, and there are no streaks — days still to come are simply left blank.

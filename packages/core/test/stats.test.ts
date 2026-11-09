@@ -207,7 +207,8 @@ describe('统计 · 周 / 月 / 年', () => {
   ]
 
   it('周视图：7 根柱、周一起、按天分桶，本期 3 次', () => {
-    const p = periodView(list, 'week', NOW)
+    // now 也钉在 NOW：不传的话 hasNext 拿真实日期算，过了 11-08 这一周这条就必然挂
+    const p = periodView(list, 'week', NOW, NOW)
     expect(p.buckets).toHaveLength(7)
     expect(p.buckets[0]!.start).toBe(day(11, 2))
     expect(p.buckets.map(b => b.count)).toEqual([2, 0, 1, 0, 0, 0, 0])

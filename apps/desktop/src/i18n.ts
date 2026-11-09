@@ -145,7 +145,7 @@ const ZH = {
   statsChartTitle: '完成分布',
   /** 每件周期性任务：本期次数、累计次数、第一次和最近一次、本期的胶囊柱 */
   statsSection: '周期性任务分别做了几次',
-  statsSectionSub: (n: number) => `按本期次数排 · 共 ${n} 件 · 周期 > 7 天 / 已删除不列入`,
+  statsSectionSub: (n: number) => `按本期次数排 · 本期完成过 ${n} 件 · 周期 > 7 天 / 已删除不列入`,
   statsTimes: (n: number) => `${n} 次`,
   /** 「完成 12/15 次」那枚徽标。分母只算到此刻，悬浮时把口径说全 */
   statsDoneWord: '完成',
@@ -158,6 +158,9 @@ const ZH = {
   statsLast: (d: string) => `最近 ${d}`,
   statsEmpty: '还没有完成过周期性任务',
   statsEmptySub: '勾完一件周期性任务，这里就会记上一笔',
+  /** 有历史、但当前这一期一次都没做过：列表按本期过滤，整块空着时用这句 */
+  statsEmptyPeriod: '本期还没有完成过周期性任务',
+  statsEmptyPeriodSub: '勾完一件，这里就会按本期记上一笔',
   /** 详情栏里那枚小标签：勾完这一期，下一期上这个数字立刻 +1 */
   statsDoneTimes: (n: number) => `已做过 ${n} 次`,
   // ── 周期视图：周 / 月 / 年（不做「日」这一档） ──
@@ -346,7 +349,7 @@ const EN: typeof ZH = {
   statsHeatMore: 'More',
   statsChartTitle: 'Completion spread',
   statsSection: 'How many times each recurring task',
-  statsSectionSub: (n) => `Sorted by this period · ${n} in total · >7-day cycles / deleted excluded`,
+  statsSectionSub: (n) => `Sorted by this period · ${n} completed this period · >7-day cycles / deleted excluded`,
   statsTimes: (n) => `${n} time${n === 1 ? '' : 's'}`,
   statsDoneWord: 'Done',
   statsTimesUnit: (n) => n === 1 ? 'time' : 'times',
@@ -357,6 +360,8 @@ const EN: typeof ZH = {
   statsLast: (d) => `Last on ${d}`,
   statsEmpty: 'No recurring task completed yet',
   statsEmptySub: 'Finish a recurring task and it will show up here',
+  statsEmptyPeriod: 'No recurring task completed this period',
+  statsEmptyPeriodSub: 'Finish one and it will be counted here for this period',
   statsDoneTimes: (n) => `Done ${n} time${n === 1 ? '' : 's'}`,
   statsPeriodLabel: 'Period',
   statsPeriodWeek: 'Week',
