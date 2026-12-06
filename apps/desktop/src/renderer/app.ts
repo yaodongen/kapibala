@@ -13,7 +13,7 @@ import { parseRepeatIn, parseWhenIn } from '@kapibala/core/when'
 import { compareOrder, orderBetween, spreadOrders } from '@kapibala/core/order'
 import { matchContext, searchTasks } from '@kapibala/core/search'
 // 纯函数，和 rrule / order 一样只从子路径引：统计这一屏的全部算法都在 core 里
-import { countsInRange, expectedInRange, groupPeriodBuckets, periodView, seriesDoneCount,
+import { countsInRange, expectedInRange, groupPeriodBuckets, periodView, seriesDoneLog,
          shiftAnchor, summarize,
          type StatsPeriod, type PeriodView, type RepeatGroup, type Stats } from '@kapibala/core/stats'
 import { addDays, DEFAULT_DETAIL_WIDTH, MONTH_CAL_COLS, viewSlot, WIN_SLOTS,
@@ -1663,6 +1663,52 @@ function growTitle() {
  */
 new ResizeObserver(() => growTitle()).observe($('detail'))
 
+/* ── 完成记录 ──────────────────────────────────────────────
+ * 详情栏里常驻的一块：这个系列每一期是什么时候勾掉的，最近的在最上面。
+ * 固定高度、列表内部滚动，不按时间过滤 —— 攒下的都看得到。
+ * 数据来自 core 的 seriesDoneLog()，不存新字段 —— 每期完成时写下的 completedAt 就够了。
+ */
+/** 上一帧画的是哪条任务、哪份 HTML。内容没变就别重建 DOM，
+ *  否则备注自动保存触发的重画会把列表的滚动位置和正在拖的滚动条一起打断 */
+let doneLogTask: string | null = null
+let doneLogHtml = ''
+
+function hideDoneLog() {
+  const box = $('donelog')
+  if (!box.hidden) { box.hidden = true; box.innerHTML = '' }
+  doneLogTask = null
+  doneLogHtml = ''
+}
+
+/** 画这块。没选中任务、或者这个系列一次都没做过，就整块收起来 */
+function renderDoneLog(t: Task | null) {
+  const box = $('donelog')
+  if (!t) { hideDoneLog(); return }
+  const entries = seriesDoneLog(tasks, t)
+  if (!entries.length) { hideDoneLog(); return }
+  const html =
+    `<div class="dlhead"><b>${esc(S.doneLogTitle)}</b>` +
+    `<span class="dlcount">${esc(S.doneLogCount(entries.length))}</span></div>` +
+    `<div class="dllist" tabindex="0" role="list">${entries.map(e => {
+      const d = new Date(e.at)
+      return `<div class="dlrow" role="listitem">` +
+        `<span class="dlday">${esc(S.doneLogDate(d))}</span>` +
+        `<span class="dltime">${esc(hhmm(e.at))}</span></div>`
+    }).join('')}</div>`
+  // 同一个任务、内容没变：不碰 DOM。滚动位置和滚动条拖动都保住
+  if (!box.hidden && doneLogTask === t.id && doneLogHtml === html) return
+  // 换了任务就回到顶部（最新的在上面）；只是数据变了一下的，位置留着
+  const list = box.querySelector<HTMLElement>('.dllist')
+  const keep = !box.hidden && doneLogTask === t.id && list ? list.scrollTop : 0
+  box.innerHTML = html
+  box.hidden = false
+  box.setAttribute('aria-label', S.doneLogTitle)
+  doneLogTask = t.id
+  doneLogHtml = html
+  const next = box.querySelector<HTMLElement>('.dllist')
+  if (next) next.scrollTop = keep
+}
+
 /** 右侧详情栏。点任务打开，展示标题、时间和备注 */
 function renderDetail() {
   const t = selected ? tasks.find(x => x.id === selected) : undefined
@@ -1671,6 +1717,7 @@ function renderDetail() {
     ;($('dtitle') as HTMLTextAreaElement).value = ''
     growTitle()                               // 上一条的标题可能有好几行高，这里要缩回去
     $('dmeta').innerHTML = ''
+    hideDoneLog()
     $('dbody').innerHTML = `<div class="dempty">${S.notesNoSelection}</div>`
     return
   }
@@ -1706,14 +1753,9 @@ function renderDetail() {
     `</span>` +
     repeatSelect('drepeat', t.startAt ?? today(), t.repeat) +
     (customFor === 'detail' ? customDays('dcustom') : '') +
-    // 周期任务：这个系列累计做过几次。勾完这一期详情栏会跟到下一期，数字当场 +1 ——
-    // 不用弹窗、不用通知，回头看一眼就知道自己攒下了什么
-    (() => {
-      const n = seriesDoneCount(tasks, t)
-      return n === null ? '' : `<span class="tag dcount">${esc(S.statsDoneTimes(n))}</span>`
-    })() +
     bits.map(b => `<span>${esc(b)}</span>`).join('')
 
+  renderDoneLog(t)
   if (!typingNote) $('dbody').innerHTML = editing
     ? `<textarea class="noteedit" data-noteedit="${t.id}"
          placeholder="${esc(S.notesEditPlaceholder)}">${esc(t.notes ?? '')}</textarea>

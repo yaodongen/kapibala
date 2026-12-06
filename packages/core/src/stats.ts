@@ -249,17 +249,27 @@ export function summarize(tasks: Task[], now = Date.now()): Stats {
   }
 }
 
+/** 完成记录里的一条：哪一期（id 用来定位）、什么时候勾掉的（本地时间戳） */
+export type DoneEntry = { id: string; at: number }
+
 /**
- * 某一条任务所属的周期系列一共做过几次。给详情栏用：勾完周期性任务后详情栏会跟到派生
- * 出来的下一期（见 app.ts 的 setDone），那儿的这个数字立刻 +1 —— 成就感不必另做弹窗、
- * 通知或连续打卡。不是周期性任务、或者一次都没做过，返回 null（不显示「0 次」）。
+ * 某一条任务所属的周期系列的全部完成记录，**按完成时间从近到远**。
+ *
+ * 口径和统计页一致（keyMaker + isDone），只是这里给出每一期的明细：
+ * 详情栏的完成记录直接列这份列表。时间只认 completedAt —— 这是用户真正勾掉它的时刻，
+ * 不是这一期原定安排的那天（补勾、提前做完时两者会差几天）。
+ * 不是周期性任务、或者一次都没做过，返回空数组。
  */
-export function seriesDoneCount(tasks: Task[], task: Task): number | null {
+export function seriesDoneLog(tasks: Task[], task: Task): DoneEntry[] {
   const keyOf = keyMaker(tasks)
   const key = keyOf(task)
-  if (key === null) return null
-  const n = tasks.reduce((c, t) => c + (isDone(t) && keyOf(t) === key ? 1 : 0), 0)
-  return n > 0 ? n : null
+  if (key === null) return []
+  const out: DoneEntry[] = []
+  for (const t of tasks)
+    if (isDone(t) && keyOf(t) === key) out.push({ id: t.id, at: t.completedAt! })
+  // 同一刻完成的两期（同一毫秒里补勾，或者测试里手写的同一时间）按 id 兜底，
+  // 顺序才是确定的 —— 界面上谁先谁后不能靠数组原来的先后
+  return out.sort((a, b) => b.at - a.at || a.id.localeCompare(b.id))
 }
 
 /* ── 周期视图：周 / 月 / 年 ────────────────────────────────

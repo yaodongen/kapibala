@@ -2,6 +2,11 @@
 
 All notable changes to Kapibala, newest first. One entry per released version: date, version, one line per language. Dates follow the commit date of that version in git.
 
+## 1.12.11 — 2026-12-06
+
+- The detail pane now has a standing **completion history** for recurring tasks: each completion's date, weekday and time, newest first, five rows tall, scrolling in place with the scrollbar hidden and zebra-striped rows. The old "Done N times" badge is gone — the history header already shows the count.
+- 详情栏新增一块常驻的**完成记录**：按完成时间从近到远列出每一期的日期、周几和几点几分，固定露出 5 行、区域内滚动（不显示滚动条），行与行用浅色交替。原来的「已做过 N 次」标签去掉了 —— 次数由完成记录标题里的「共 N 次」显示。
+
 ## 1.12.10 — 2026-11-09
 
 - The recurring-task list on the Stats screen now includes only tasks completed in the selected period: rows with zero completions are hidden, the header count follows the rows actually shown, and an empty period says so instead of leaving a blank panel.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STATS_YEAR_WEEKS, countsInRange, expectedInRange, groupPeriodBuckets, periodView,
-         seriesDoneCount, shiftAnchor, statsEligibleRule, summarize } from '../src/stats.ts'
+         seriesDoneLog, shiftAnchor, statsEligibleRule, summarize } from '../src/stats.ts'
 import type { RepeatRule, Task } from '../src/types.ts'
 
 /** 固定一个周三中午：本周（周一 11-02 起）还剩四天没到，点阵的留白才有得测 */
@@ -182,19 +182,35 @@ describe('统计 · 同名的一次性任务不算周期性任务', () => {
   })
 })
 
-describe('统计 · 详情栏那枚「已做过 N 次」', () => {
-  it('选中系列里的任意一期都报整个系列的累计，勾完一期就 +1', () => {
+describe('统计 · 详情栏的完成记录', () => {
+  it('选中系列里的任意一期都看到整个系列的记录', () => {
     const list = [occ(1, at(10, 1)), occ(2, at(10, 2)), occ(3)]
-    expect(seriesDoneCount(list, list[0]!)).toBe(2)
-    expect(seriesDoneCount(list, list[2]!)).toBe(2)   // 待做的下一期也看得到
+    expect(seriesDoneLog(list, list[0]!)).toHaveLength(2)
+    expect(seriesDoneLog(list, list[2]!)).toHaveLength(2)   // 待做的下一期也看得到
     const after = [occ(1, at(10, 1)), occ(2, at(10, 2)), occ(3, at(10, 3)), occ(4)]
-    expect(seriesDoneCount(after, after[3]!)).toBe(3)
+    expect(seriesDoneLog(after, after[3]!)).toHaveLength(3)
   })
 
-  it('一次性任务、以及一次都没做过的周期性任务不显示', () => {
+  it('完成记录按完成时间从近到远', () => {
+    const list = [occ(1, at(10, 1, 9)), occ(2, at(10, 3, 15)), occ(3, at(10, 2, 10)), occ(4)]
+    const log = seriesDoneLog(list, list[3]!)      // 选待做的下一期也看得到整个系列
+    expect(log.map(e => e.at)).toEqual([at(10, 3, 15), at(10, 2, 10), at(10, 1, 9)])
+    expect(log.map(e => e.id)).toEqual(['S-2', 'S-3', 'S-1'])
+    expect(log).toHaveLength(3)
+  })
+
+  it('同一刻完成的两期也有确定顺序；垃圾桶里的不算', () => {
+    const same = [occ(3, at(10, 1)), occ(1, at(10, 1)), occ(2, at(10, 1))]
+    expect(seriesDoneLog(same, same[0]!).map(e => e.id)).toEqual(['S-1', 'S-2', 'S-3'])
+    const list = [occ(1, at(10, 1)), occ(2, at(10, 2), { deleted: true }), occ(3, at(10, 3))]
+    expect(seriesDoneLog(list, list[0]!).map(e => e.id)).toEqual(['S-3', 'S-1'])
+    expect(seriesDoneLog(list, list[0]!)).toHaveLength(2)
+  })
+
+  it('一次性任务、以及一次都没做过的周期性任务没有记录', () => {
     const one = task({ id: 'a', completedAt: at(10, 1) })
-    expect(seriesDoneCount([one], one)).toBeNull()
-    expect(seriesDoneCount([occ(1)], occ(1))).toBeNull()
+    expect(seriesDoneLog([one], one)).toEqual([])
+    expect(seriesDoneLog([occ(1)], occ(1))).toEqual([])
   })
 })
 
@@ -398,10 +414,10 @@ describe('统计 · 周期 > 7 天的不进周期性任务列表', () => {
     expect(s.activeDays).toBe(3)      // 11/2、11/3、11/4 三天都有完成
   })
 
-  it('详情栏「已做过 N 次」是任务自己的成就反馈，不受列表过滤影响', () => {
+  it('某个系列的完成记录不受统计列表过滤影响', () => {
     const monthly = task({ id: 'm', seriesId: 'M', repeat: { rrule: 'FREQ=MONTHLY' },
                            completedAt: at(11, 3) })
-    expect(seriesDoneCount([monthly], monthly)).toBe(1)
+    expect(seriesDoneLog([monthly], monthly)).toHaveLength(1)
   })
 })
 

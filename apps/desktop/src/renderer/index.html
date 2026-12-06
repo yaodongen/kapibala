@@ -458,6 +458,24 @@ body.resizing, body.resizing *{ cursor:col-resize !important }
                 display:flex; align-items:center; justify-content:center; border:none;
                 border-radius:50%; background:none; color:var(--dim); opacity:.5; cursor:default }
 .dmeta .dclear:hover{ opacity:1; background:var(--danger); color:var(--on-danger) }
+/* 详情栏里的完成记录：固定露出 5 行，列表内部滚动。
+   不画外框、不画分隔线；滚动条也藏起来（触控板 / 滚轮照旧能滚）。
+   行与行用任务列表那套浅色交替，扫一眼不会串行 */
+.donelog{ margin:0 8px 10px; flex:none;
+          display:flex; flex-direction:column;
+          font-size:11.5px; color:var(--text) }
+.dlhead{ display:flex; align-items:baseline; gap:8px; padding:0 8px 5px; flex:none }
+.dlhead b{ font-size:12px; font-weight:600 }
+.dlcount{ color:var(--dim); font-variant-numeric:tabular-nums }
+.dllist{ flex:none; height:110px; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+         padding:0; outline:none; scrollbar-width:none; -ms-overflow-style:none }
+.dllist::-webkit-scrollbar{ display:none }
+.dllist:focus-visible{ outline:2px solid var(--accent); outline-offset:-2px; border-radius:4px }
+.dlrow{ display:flex; align-items:center; gap:10px; height:22px; padding:0 8px;
+        white-space:nowrap; border-radius:4px }
+.dlrow:nth-child(odd){ background:color-mix(in srgb, var(--row-hover) 70%, transparent) }
+.dlday{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis }
+.dltime{ flex:none; color:var(--dim); font-variant-numeric:tabular-nums }
 .dlabel{ padding:0 16px 6px; font-size:11px; color:var(--dim); letter-spacing:.02em }
 .dbody{ padding:0 16px 22px; overflow-y:auto; flex:1; display:flex; flex-direction:column }
 .dempty{ padding:0 16px; color:var(--dim); font-size:12.5px; line-height:1.6 }
@@ -938,6 +956,9 @@ html[data-os="win"] .app.stats-nopane header{ padding-right:150px }
       <textarea class="t" id="dtitle" rows="1" autocomplete="off"></textarea>
     </div>
     <div class="dmeta" id="dmeta"></div>
+    <!-- 完成记录：周期系列每一期几点勾掉的。固定高度、内部滚动。
+         放在重复规则和备注之间，内容由 app.ts 的 renderDoneLog() 填 -->
+    <div class="donelog" id="donelog" role="region" hidden></div>
     <div class="dlabel" id="dlabel"></div>
     <div class="dbody" id="dbody"></div>
   </aside>

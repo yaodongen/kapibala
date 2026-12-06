@@ -27,9 +27,11 @@ const computed = (S: Strings): string[] => [
   S.statsExpectedTip(12, 15),
   S.statsFirst('Oct 5'),
   S.statsLast('Nov 2'),
-  S.statsDoneTimes(7),
   S.statsAllTime(38),
   S.statsMonthName(new Date(2026, 10, 1)),
+  // 完成记录：日期里带中文（"12月12日 周六"），英文那份不能混进去
+  S.doneLogDate(new Date(2026, 11, 12)),
+  S.doneLogCount(51),
 ]
 
 const flat = (S: Strings): Array<[string, string]> => {

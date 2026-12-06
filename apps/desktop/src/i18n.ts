@@ -50,6 +50,10 @@ export function langOf(locale: string | undefined | null): Lang {
   return /^en(-|_|$)/i.test((locale ?? '').trim()) ? 'en' : 'zh'
 }
 
+/** 周几。完成记录里每条日期都要带上它 —— 周期任务看"哪一天"往往就是看周几 */
+const ZH_WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+const EN_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+
 const ZH = {
   htmlLang: 'zh-CN',
   brand: '卡皮巴拉',
@@ -161,8 +165,15 @@ const ZH = {
   /** 有历史、但当前这一期一次都没做过：列表按本期过滤，整块空着时用这句 */
   statsEmptyPeriod: '本期还没有完成过周期性任务',
   statsEmptyPeriodSub: '勾完一件，这里就会按本期记上一笔',
-  /** 详情栏里那枚小标签：勾完这一期，下一期上这个数字立刻 +1 */
-  statsDoneTimes: (n: number) => `已做过 ${n} 次`,
+  /**
+   * 详情栏里的完成记录（固定高度的一块，列表自己滚）。每条只写日期和几点几分 ——
+   * 这个系列是怎么重复的已经在旁边的下拉里了，列表里再重复一遍是噪音。
+   * 日期带年：一个系列能跨好几年。默认（也是唯一一种）就是整段历史。
+   */
+  doneLogTitle: '完成记录',
+  doneLogCount: (n: number) => `共 ${n} 次`,
+  doneLogDate: (d: Date) =>
+    `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${ZH_WEEKDAYS[d.getDay()]}`,
   // ── 周期视图：周 / 月 / 年（不做「日」这一档） ──
   statsPeriodLabel: '时间范围',
   statsPeriodWeek: '周',
@@ -196,7 +207,7 @@ const ZH = {
   dayYesterday: '昨天',
   /** 日期分组的标题：8月26日 */
   dayLabel: (d: Date) => `${d.getMonth() + 1}月${d.getDate()}日`,
-  weekdays: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+  weekdays: ZH_WEEKDAYS,
   emptyTrash: '垃圾桶是空的',
   purgeAll: '清空垃圾桶',
   purgeAllAsk: (n: number) => `彻底删除垃圾桶里的 ${n} 个任务？`,
@@ -362,7 +373,11 @@ const EN: typeof ZH = {
   statsEmptySub: 'Finish a recurring task and it will show up here',
   statsEmptyPeriod: 'No recurring task completed this period',
   statsEmptyPeriodSub: 'Finish one and it will be counted here for this period',
-  statsDoneTimes: (n) => `Done ${n} time${n === 1 ? '' : 's'}`,
+  // 详情栏窄：标题用短词，给右边的时间列留空间
+  doneLogTitle: 'History',
+  doneLogCount: (n) => `${n} in total`,
+  doneLogDate: (d) =>
+    `${EN_WEEKDAYS[d.getDay()]}, ${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`,
   statsPeriodLabel: 'Period',
   statsPeriodWeek: 'Week',
   statsPeriodMonth: 'Month',
@@ -387,7 +402,7 @@ const EN: typeof ZH = {
   dayTomorrow: 'Tomorrow',
   dayYesterday: 'Yesterday',
   dayLabel: (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-  weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  weekdays: [...EN_WEEKDAYS],
   emptyTrash: 'The trash is empty',
   purgeAll: 'Empty trash',
   purgeAllAsk: (n) => `Delete ${n} task${n === 1 ? '' : 's'} in the trash for good?`,
