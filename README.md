@@ -117,18 +117,22 @@ the app.
 
 Kapibala does not work that way:
 
-- **Today's cell holds today's load** — it does not carry yesterday's balance. Yesterday's things
-  stay in yesterday's cell; nothing is rescheduled for you, and nothing counts what you "owe".
-- **No notifications, no red badges, no streaks**, and no "N overdue" figure. If you do not open
-  the app, it will not come looking for you.
-- **Do it when you want to.** If something really matters, mark it **Important** and it goes to the
-  top of its day with a red bar on the left; mark what you are working on **In progress** and the
-  row carries a "Doing" badge. Everything else can wait — or not happen.
+- **Today's cell holds today's load** — ordinary leftovers stay on their own day, never rolled
+  forward, never nagging, and never inflating the sidebar count.
+- **What actually matters stays in sight.** Unfinished past tasks marked **Important** (red bar on
+  the left) or **Doing** remain in a sticky **Still open** shelf at the top of the continuous
+  calendar — column-aligned with the grid below, with click-to-jump dates and drag-to-reschedule.
+  Fixed recurring ones also show how many past occurrences were **missed** so you catch them up
+  one by one.
+- **No notifications, no red badges, no streaks.** If you do not open the app, it will not come
+  looking for you; everything else can quietly go by.
 
-![The days before today: whatever was not finished is still sitting on its own day](./docs/images/past-days.png)
+![Past days: ordinary tasks stay on their own day while Important and Doing tasks remain in the Still open shelf at the top](./docs/images/past-days.png)
 
-> That one is scrolled back a few days: what was left undone between Oct 13 and Oct 17 is still on
-> its own day — not moved to today, and not collected into an "overdue" list.
+> Scrolled back a few days: ordinary unfinished tasks from Dec 15–19 ("Tidy up the desk", "Repot
+> the fern", "Send invoice") stay quietly on their own days, while the three **Important** /
+> **Doing** items remain in the **Still open** shelf at the top — with "Read 20 minutes" showing
+> **4 missed** until you catch it up.
 
 ## Features
 
@@ -145,11 +149,13 @@ Kapibala does not work that way:
 
 **Calendar**
 
-- Continuous calendar (the default), Today, Next 7 days, Next 30 days, Calendar (7d), All tasks,
-  Completed, **Stats**, Trash
+- Next 7 days, Continuous calendar, All tasks, Completed, **Stats**, Trash
 - Drag to reschedule; the time of day stays
-- Mark **Important** (red bar, top of its day) or **In progress** ("Doing" badge); several tasks can
-  be in progress at once
+- Mark **Important** (red bar, top of its day) or **Doing** ("Doing" badge); several tasks can be
+  in progress at once
+- Unfinished past Important and Doing tasks stay in the sticky **Still open** shelf at the top of
+  the continuous calendar (with missed-occurrence counts on fixed repeats), while ordinary past
+  tasks stay folded at the bottom of **Next 7 days** and out of the sidebar count
 - One click to complete, one click to delete — into the trash, not gone for good; the trash empties
   in one click
 
@@ -243,10 +249,11 @@ sync service. Keep it off a synced drive and the app is purely local.
 
 **Do unfinished tasks pile up forever?**
 
-In the Continuous calendar they stay on their own day, out of your way. The list views (Today /
-Next 7 days / Next 30 days) do collect what is still open into an **Overdue** group at the top, so
-you can clear it in one pass when you feel like it — but that is all it does: no reminders, no
-counters, nothing chasing you.
+Ordinary past tasks do not: in the Continuous calendar they stay quietly on their own day, and in
+**Next 7 days** they stay folded at the bottom of the list and out of the sidebar badge until you
+want to clean them up. Only tasks marked **Important** or **Doing** carry forward into the sticky
+**Still open** shelf and the **Overdue** group (with fixed recurring tasks showing how many past
+occurrences were missed until you catch them up).
 
 **Can a Mac and a Windows PC share one vault?**
 
