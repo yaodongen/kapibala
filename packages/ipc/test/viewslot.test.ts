@@ -3,10 +3,9 @@ import { LEGACY_SLOT_KEYS, LEGACY_VIEW_IDS, MONTH_CAL_COLS, isViewId, isWinSlot,
          restorableView, viewSlot } from '../src/index.ts'
 
 describe('视图 → 窗口大小分组', () => {
-  it('两个日历视图共用 calendar 一份，其余共用一个 other', () => {
-    expect(viewSlot('calendar7')).toBe('calendar')
+  it('连续日历用 calendar 一份，其余共用一个 other', () => {
     expect(viewSlot('calendarFlow')).toBe('calendar')
-    expect(viewSlot('today')).toBe('other')
+    expect(viewSlot('next7')).toBe('other')
     expect(viewSlot('all')).toBe('other')
   })
 
@@ -27,12 +26,19 @@ describe('视图 → 窗口大小分组', () => {
 
 describe('restorableView：ui.json 里躺着的视图 id', () => {
   it('认得的原样返回', () => {
-    for (const v of ['today', 'next7', 'next30', 'calendar7', 'calendarFlow', 'all']) {
+    for (const v of ['next7', 'calendarFlow', 'all']) {
       expect(restorableView(v)).toBe(v)
     }
   })
 
-  it('撤掉的视图都折算到接替它的那一屏 —— 不能当成没存过，那样下次打开会莫名跳回今天', () => {
+  it('撤掉的视图都折算到接替它的那一屏 —— 不能当成没存过，那样下次打开会莫名跳回默认视图', () => {
+    // 今天 / 最近 30 天并入最近 7 天；7d 日历并入连续日历
+    expect(LEGACY_VIEW_IDS['today']).toBe('next7')
+    expect(restorableView('today')).toBe('next7')
+    expect(LEGACY_VIEW_IDS['next30']).toBe('next7')
+    expect(restorableView('next30')).toBe('next7')
+    expect(LEGACY_VIEW_IDS['calendar7']).toBe('calendarFlow')
+    expect(restorableView('calendar7')).toBe('calendarFlow')
     // 自定义日历：整屏撤了，诉求并进连续日历
     expect(LEGACY_VIEW_IDS['calendarCustom']).toBe('calendarFlow')
     expect(restorableView('calendarCustom')).toBe('calendarFlow')

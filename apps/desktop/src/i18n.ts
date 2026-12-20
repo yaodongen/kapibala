@@ -100,7 +100,6 @@ const ZH = {
    * 而这一屏跟"一个月"没有关系。
    */
   calendarFlow: '连续日历',
-  calendarFlowSub: '一天接一天排下去，上下滚动看前后',
   /** 连续日历顶栏那枚按钮：滚到几年以外之后一键回到今天那一格 */
   calendarToday: '回到今天',
   /**
@@ -113,22 +112,12 @@ const ZH = {
   detailExpandTip: '展开详情栏，写备注',
 
   // ── 视图 ──
-  today: '今天',
   todaySub: (label: string, wd: string) => `${label} ${wd}`,
   next7: '最近 7 天',
-  next7Sub: '按日期分组，逾期置顶',
-  calendar7: '日历视图（7d）',
-  calendar7Sub: '逾期 + 未来 7 天，4 列 × 2 行',
-  next30: '最近 30 天',
-  next30Sub: '一个月内的安排，按日期分组',
   all: '全部任务',
-  allSub: '所有未完成的任务',
   done: '已完成',
-  doneSub: '按完成日期分组，最近完成的排在前面',
   stats: '统计',
-  statsSub: '周期性任务做过几次，都记在这儿',
   trash: '垃圾桶',
-  trashSub: '右键可以恢复或彻底删除',
 
   // ── 统计 ──
   /** 三张概览卡。数字本身就是主角，标签只说它是什么口径 */
@@ -201,6 +190,14 @@ const ZH = {
   customDaysUnit: '天',
   customDaysTip: '输入天数后回车，比如 17',
   overdue: '已逾期',
+  /** 连续日历顶部吸顶区：收留过去未完成的重要 / 进行中任务 */
+  carryTitle: '待续',
+  carryJumpTip: (day: string) => `定位到 ${day}`,
+  /** 停在过去的固定周期重要/进行中任务：今天之前一共欠了几期 */
+  missedCount: (n: number) => `欠 ${n} 次`,
+  missedCountTip: (n: number) => `今天之前还有 ${n} 期未完成，需逐次补完`,
+  /** 「今天 / 最近 7 天 / 最近 30 天」底部折叠入口：过往未完成的普通任务 */
+  pastOrdinaryToggle: (n: number) => `另有 ${n} 条过往普通任务`,
   unscheduled: '未安排',
   dayToday: '今天',
   dayTomorrow: '明天',
@@ -217,7 +214,6 @@ const ZH = {
   emptyDone: '还没有完成的任务',
   emptyList: '没有任务，去泡个澡',
   emptySearch: '没有匹配的任务',
-  searchTitle: '搜索',
   searchSub: (q: string, n: number) => `“${q}” 命中 ${n} 条`,
 
   // ── 详情栏 ──
@@ -322,29 +318,18 @@ const EN: typeof ZH = {
   calendarColsLabel: 'Columns per row',
   cellDay: cellDate,
   calendarFlow: 'Continuous calendar',
-  calendarFlowSub: 'One day after another — scroll up or down for more',
   calendarToday: 'Back to today',
   sidebarCollapseTip: 'Hide the sidebar and focus on the tasks',
   sidebarExpandTip: 'Show the sidebar',
   detailCollapseTip: 'Hide the detail pane and focus on the tasks',
   detailExpandTip: 'Show the detail pane to write notes',
 
-  today: 'Today',
   todaySub: (label, wd) => `${label}, ${wd}`,
   next7: 'Next 7 days',
-  next7Sub: 'Grouped by date, overdue on top',
-  calendar7: 'Calendar (7d)',
-  calendar7Sub: 'Overdue + the next 7 days, 4 × 2',
-  next30: 'Next 30 days',
-  next30Sub: 'The month ahead, grouped by date',
   all: 'All tasks',
-  allSub: 'Everything not done yet',
   done: 'Completed',
-  doneSub: 'Grouped by the day you finished, most recent first',
   stats: 'Stats',
-  statsSub: 'A quiet record of your recurring tasks',
   trash: 'Trash',
-  trashSub: 'Right-click to restore or delete for good',
 
   statsTotal: 'Completed in total',
   statsTotalNote: (n) => `${n} from recurring tasks`,
@@ -397,6 +382,11 @@ const EN: typeof ZH = {
   customDaysUnit: 'days',
   customDaysTip: 'Type a number of days and press return, e.g. 17',
   overdue: 'Overdue',
+  carryTitle: 'Still open',
+  carryJumpTip: (day) => `Jump to ${day}`,
+  missedCount: (n) => `${n} missed`,
+  missedCountTip: (n) => `${n} past occurrence${n === 1 ? '' : 's'} left to catch up`,
+  pastOrdinaryToggle: (n) => `${n} earlier routine task${n === 1 ? '' : 's'}`,
   unscheduled: 'Unscheduled',
   dayToday: 'Today',
   dayTomorrow: 'Tomorrow',
@@ -412,7 +402,6 @@ const EN: typeof ZH = {
   emptyDone: 'Nothing completed yet',
   emptyList: 'No tasks. Go take a bath',
   emptySearch: 'Nothing matches',
-  searchTitle: 'Search',
   searchSub: (q, n) => `${n} result${n === 1 ? '' : 's'} for “${q}”`,
 
   titlePlaceholder: 'Task title',

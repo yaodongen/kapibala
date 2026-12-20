@@ -9,7 +9,7 @@
  * 不支持的部分在解析时忽略，而不是假装懂 —— 假装懂会算出错的日期。
  */
 
-import type { RepeatRule } from './types.ts'
+import type { RepeatRule, Task } from './types.ts'
 
 export type Weekday = 'SU' | 'MO' | 'TU' | 'WE' | 'TH' | 'FR' | 'SA'
 export const WEEKDAYS: Weekday[] = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
@@ -326,4 +326,27 @@ export function presetsFor(at: number, lang: Lang = 'zh'): { label: string; rrul
     `FREQ=YEARLY;BYMONTH=${month};BYMONTHDAY=${day}`,
   ]
   return rrules.map((rrule, i) => ({ label: labels[i]!, rrule }))
+}
+
+/** 保险丝：一个两年前停住的每日任务不该把主线程扫穿；超过 999 期在界面上也够用了 */
+const OVERDUE_REPEAT_CAP = 999
+
+/**
+ * 停在今天之前的固定周期任务，**截至昨天为止**一共欠了多少期（不含今天）。
+ *
+ * 口径：从这一期本身（算第 1 期）起，按重复规则往后推，落在本机"今天零点之前"
+ * 的所有排期全部计入。用户每补勾一次，nextOccurrence 往后推一期，数字肉眼可见 -1，
+ * 直到下一期落进今天或未来、自然归零退场。
+ *
+ * 不重复 / 排在今天或以后 / 「完成后 N 天再来」/ 规则读不懂都返回 0。
+ * now 只用来判断"今天"，测试传固定时刻。
+ */
+export function overdueRepeatCount(task: Pick<Task, 'startAt' | 'repeat'>, now = Date.now()): number {
+  if (!task.repeat || task.repeat.mode === 'afterCompletion' || task.startAt === undefined)
+    return 0
+  const today = startOfDay(new Date(now))
+  if (task.startAt >= today) return 0
+  const rule = parseRrule(toRruleString(task.repeat))
+  if (!rule) return 0
+  return 1 + occurrencesBetween(rule, task.startAt, task.startAt, today - 1, OVERDUE_REPEAT_CAP - 1).length
 }

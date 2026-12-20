@@ -92,40 +92,34 @@ export const LEGACY_SLOT_KEYS: Partial<Record<WinSlot, readonly string[]>> = {
  * calendarFlow 是"连续日历"（日子一天接一天铺下去、上下无限滚，每行放几列由用户定）；
  * stats 是"统计"（周期性任务做过几次的回顾）。侧栏顺序就是这一份的顺序（见 VIEWS）。
  */
-export const VIEW_IDS = ['today', 'next7', 'next30', 'calendar7',
-                         'calendarFlow', 'all', 'done', 'stats', 'trash'] as const
+export const VIEW_IDS = ['next7', 'calendarFlow', 'all', 'done', 'stats', 'trash'] as const
 export type ViewId = typeof VIEW_IDS[number]
 export const isViewId = (x: unknown): x is ViewId => VIEW_IDS.includes(x as ViewId)
 
 /**
- * 视图 → 窗口大小分组。两个日历视图共用 'calendar'（大小、详情栏开合都共享一份），
- * 其余视图共用 'other'。渲染进程切视图和主进程建窗口都按这个映射走，别各写一份。
+ * 视图 → 窗口大小分组。连续日历用 'calendar'，其余视图共用 'other'。
+ * 渲染进程切视图和主进程建窗口都按这个映射走，别各写一份。
  */
 export const viewSlot = (v: ViewId): WinSlot =>
-  v === 'calendar7' || v === 'calendarFlow' ? 'calendar' : 'other'
+  v === 'calendarFlow' ? 'calendar' : 'other'
 
 /**
  * 值得"下次打开还停在这儿"的列表。已完成、统计和垃圾桶是顺路看一眼就走的地方，
  * 退出时停在那儿不该变成下一次的落脚点 —— 记进去也没用，读的时候当没存过。
  */
 export const RESTORABLE_VIEWS: readonly ViewId[] =
-  ['today', 'next7', 'next30', 'calendar7', 'calendarFlow', 'all']
+  ['next7', 'calendarFlow', 'all']
 export const isRestorableView = (x: unknown): x is ViewId => RESTORABLE_VIEWS.includes(x as ViewId)
 
 /**
  * 撤掉的视图：老用户的 ui.json 里还可能存着它。读的时候折算到接替它的那一屏 ——
- * 直接当"没存过"的话，下一次打开会莫名跳回「今天」，用户只会觉得"我的设置丢了"。
+ * 直接当"没存过"的话，下一次打开会莫名跳回默认视图，用户只会觉得"我的设置丢了"。
  * 和 LEGACY_SLOT_KEYS 一个规矩：**只读不写**，之后所有的写都只写新的 id。
- *
- * 撤过的三个：
- *   calendarCustom —— 用户拖一段固定日期、一月一块地看。它那点诉求「格子别太挤」
- *     现在是连续日历的列数（见 MONTH_CAL_COLS），「看某一段日子」直接滚过去。
- *   calendarMonth —— 就是这同一屏的上一个名字（当时是"一月一块的真月历"，
- *     现在改成一天接一天、不分月了，所以连 id 一起换掉）。
- *   calendar14 —— 固定 14 天的格子；日子往后看多几天这种诉求已经由连续日历接住了，
- *     没必要再留一屏（侧栏也多一项）。
  */
 export const LEGACY_VIEW_IDS: Readonly<Record<string, ViewId>> = {
+  today: 'next7',
+  next30: 'next7',
+  calendar7: 'calendarFlow',
   calendarCustom: 'calendarFlow',
   calendarMonth: 'calendarFlow',
   calendar14: 'calendarFlow',

@@ -2,6 +2,11 @@
 
 All notable changes to Kapibala, newest first. One entry per released version: date, version, one line per language. Dates follow the commit date of that version in git.
 
+## 1.12.12 — 2026-12-20
+
+- Past **Important** and **Doing** tasks now stay visible in a sticky **Still open** shelf at the top of the continuous calendar (column-aligned with the grid below, with a subtle left stripe, click-to-jump dates, drag-to-reschedule and a missed-occurrence badge for fixed recurring tasks that must be caught up one by one); ordinary past tasks stay tucked away in the past, and **Next 7 days** keeps them folded at the bottom instead of counting them into the sidebar badge. The sidebar is trimmed to six views (dropping Today, Next 30 days and Calendar 7d, with old `ui.json` entries mapped seamlessly), and every view now shares one compact single-row header.
+- 过去未完成的「**重要**」与「**Doing**」任务现在会固定留在连续日历顶部的**待续**托盘里（与下方日历按列对齐、仅保留左侧红竖条、支持点日期跳转定位与直接拖到任意一天改期；固定周期任务会标出截至昨天「欠 N 次」，需逐次补完）；普通过往任务不再撑爆「最近 7 天」的侧栏计数，统一收进列表底部的默认折叠区。侧边栏精简为 6 项（撤掉今天 / 最近 30 天 / 日历视图 7d，老 `ui.json` 自动折算），全部界面统一为紧凑单行顶栏。
+
 ## 1.12.11 — 2026-12-06
 
 - The detail pane now has a standing **completion history** for recurring tasks: each completion's date, weekday and time, newest first, five rows tall, scrolling in place with the scrollbar hidden and zebra-striped rows. The old "Done N times" badge is gone — the history header already shows the count.

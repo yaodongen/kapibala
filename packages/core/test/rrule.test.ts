@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describeRrule, formatRrule, nextAfter, occurrencesBetween, parseRrule, presetsFor } from '../src/rrule.ts'
-import { nextOccurrence, nextSkipAt, toRruleString } from '../src/repeat.ts'
+import { nextOccurrence, nextSkipAt, overdueRepeatCount, toRruleString } from '../src/repeat.ts'
 import { derivedId } from '../src/ids.ts'
 import type { Task } from '../src/types.ts'
 
@@ -394,5 +394,41 @@ describe('跳到下一个日期', () => {
     expect(nextSkipAt(ended, at('2026-11-06T10:00'))).toBeNull()
     expect(nextSkipAt(base(undefined, '2026-11-06T09:00'), at('2026-11-06T10:00'))).toBeNull()
     expect(nextSkipAt(base({ rrule: 'FREQ=HOURLY' }, '2026-11-06T09:00'), at('2026-11-06T10:00'))).toBeNull()
+  })
+})
+
+describe('overdueRepeatCount：停在过去的固定周期任务欠了几期（不含今天）', () => {
+  const mk = (repeat: Task['repeat'], startAt: string) => ({ startAt: at(startAt), repeat })
+
+  it('每天任务停在 12-14，今天 12-20 → 欠 6 次（14~19）', () => {
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=DAILY' }, '2026-12-14T00:00'), at('2026-12-20T11:30'))).toBe(6)
+    // 带具体时刻也不多算或少算
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=DAILY' }, '2026-12-14T23:30'), at('2026-12-20T08:00'))).toBe(6)
+  })
+
+  it('每 2 天停在 12-09，今天 12-20 → 09/11/13/15/17/19 共 6 次', () => {
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=DAILY;INTERVAL=2' }, '2026-12-09T00:00'), at('2026-12-20T11:30'))).toBe(6)
+  })
+
+  it('停在昨天 → 欠 1 次；排在今天（哪怕钟点已过）或未来 → 0', () => {
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=DAILY' }, '2026-12-19T09:00'), at('2026-12-20T11:30'))).toBe(1)
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=DAILY' }, '2026-12-20T08:00'), at('2026-12-20T22:00'))).toBe(0)
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=DAILY' }, '2026-12-21T09:00'), at('2026-12-20T11:30'))).toBe(0)
+  })
+
+  it('周几 / 工作日 / UNTIL 截止都按规则算', () => {
+    // 12-14 周一到 12-19 周六：只有周一这一期
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=WEEKLY;BYDAY=MO' }, '2026-12-14T09:00'), at('2026-12-20T11:30'))).toBe(1)
+    // 工作日：12-14(一)~12-18(五) 共 5 次，不含周六 12-19
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR' }, '2026-12-14T09:00'), at('2026-12-20T11:30'))).toBe(5)
+    // UNTIL=20261216：只算 14/15/16 共 3 次
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=DAILY;UNTIL=20261216' }, '2026-12-14T09:00'), at('2026-12-20T11:30'))).toBe(3)
+  })
+
+  it('不重复 / afterCompletion / 规则读不懂 / 无日期 → 0', () => {
+    expect(overdueRepeatCount(mk(undefined, '2026-12-14T09:00'), at('2026-12-20T11:30'))).toBe(0)
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=DAILY', mode: 'afterCompletion' }, '2026-12-14T09:00'), at('2026-12-20T11:30'))).toBe(0)
+    expect(overdueRepeatCount(mk({ rrule: 'FREQ=HOURLY' }, '2026-12-14T09:00'), at('2026-12-20T11:30'))).toBe(0)
+    expect(overdueRepeatCount({ startAt: undefined, repeat: { rrule: 'FREQ=DAILY' } }, at('2026-12-20T11:30'))).toBe(0)
   })
 })

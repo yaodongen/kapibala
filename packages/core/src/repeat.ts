@@ -1,7 +1,7 @@
 import type { RepeatRule, Task } from './types.ts'
 import { derivedId } from './ids.ts'
 import { nextAfter, parseRrule, toRruleString } from './rrule.ts'
-export { describeRepeat, toRruleString } from './rrule.ts'
+export { describeRepeat, overdueRepeatCount, toRruleString } from './rrule.ts'
 
 const DAY = 86400000
 

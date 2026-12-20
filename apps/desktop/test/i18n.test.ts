@@ -16,6 +16,12 @@ const computed = (S: Strings): string[] => [
   S.menuSkipTo('Nov 9, Sun'),
   S.welcomeFailed('boom'),
   S.dayLabel(new Date(2026, 7, 26)),
+  S.carryJumpTip('Dec 14'),
+  S.missedCount(6),
+  S.missedCountTip(1),
+  S.missedCountTip(6),
+  S.pastOrdinaryToggle(1),
+  S.pastOrdinaryToggle(38),
   // 统计那一屏带参数的文案：样例里不能有中文，否则会冤枉英文那份
   S.statsTotalNote(9),
   S.statsActiveDays(3),
@@ -74,7 +80,7 @@ describe('两份文案', () => {
   it('统计页统一说「周期性任务」，不再混用「重复任务」', () => {
     const S = t('zh')
     const statsTexts = [
-      S.statsSub, S.statsTotalNote(9), S.statsSeries, S.statsSeriesNote,
+      S.statsTotalNote(9), S.statsSeries, S.statsSeriesNote,
       S.statsSection, S.statsEmpty, S.statsEmptySub,
     ]
     for (const [i, v] of statsTexts.entries())
@@ -110,7 +116,6 @@ describe('两份文案', () => {
       const S = t(lang)
       for (const id of VIEW_IDS) {
         expect(typeof S[id]).toBe('string')
-        expect(typeof S[`${id}Sub` as 'next7Sub']).not.toBe('undefined')
       }
     }
   })

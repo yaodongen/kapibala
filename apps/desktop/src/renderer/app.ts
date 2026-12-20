@@ -5,8 +5,8 @@
 import type { Task } from '@kapibala/core'
 // 只从子路径引这个纯函数：渲染进程是 browser 目标，不能碰 core 里用到 node:crypto 的部分
 import { notePreview, renderMarkdown } from '@kapibala/core/markdown'
-import { describeRepeat, describeRrule, nextAfter, occurrencesBetween, parseRrule, presetsFor,
-         toRruleString } from '@kapibala/core/rrule'
+import { describeRepeat, describeRrule, nextAfter, occurrencesBetween, overdueRepeatCount,
+         parseRrule, presetsFor, toRruleString } from '@kapibala/core/rrule'
 // 纯函数，和 markdown / rrule 一样只从子路径引：从标题里认日期、时间和重复，给添加栏预填
 import { parseRepeatIn, parseWhenIn } from '@kapibala/core/when'
 // 纯函数，和 markdown / rrule 一样只从子路径引。拖拽排序的落点算法在 core 里，有单测
@@ -91,39 +91,17 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
  * 顺序和 VIEW_IDS 一致：统计挨着「已完成」，同属回头看一眼的那一段。
  */
 const VIEWS = [
-  { id: 'today', ico: '☀', sub: () => S.todaySub(dayLabel(today()), weekday(today())) },
-  { id: 'next7', ico: '▤', sub: () => S.next7Sub },
-  { id: 'next30', ico: '▦', sub: () => S.next30Sub },
-  { id: 'calendar7',  ico: '▥', sub: () => S.calendar7Sub },
-  // 「连续日历」：日子一天接一天铺下去，上下无限滚，每行放几个由用户定（见 monthCols）。
-  // 逾期不单独占一格（它们就在原来那天，往上滚就看见了），所以副标题只说怎么用
-  { id: 'calendarFlow', ico: '▧', sub: () => S.calendarFlowSub },
-  { id: 'all',   ico: '≡', sub: () => S.allSub },
-  { id: 'done',  ico: '✓', sub: () => S.doneSub },
-  { id: 'stats', ico: '∑', sub: () => S.statsSub },
-  { id: 'trash', ico: '␥', sub: () => S.trashSub },
-] as const satisfies readonly { id: ViewId; ico: string; sub: () => string }[]
+  { id: 'next7', ico: '▤' },
+  { id: 'calendarFlow', ico: '▧' },
+  { id: 'all', ico: '≡' },
+  { id: 'done', ico: '✓' },
+  { id: 'stats', ico: '∑' },
+  { id: 'trash', ico: '␥' },
+] as const satisfies readonly { id: ViewId; ico: string }[]
 
-/**
- * 固定日历视图：铺几天（不含第一格"已逾期"）、一行放几列。
- * 7 天 = 逾期 + 7 = 8 格，铺成 4 列 × 2 行，刚好铺满，不留半行。
- * 列数写进 --cal-cols，布局在 index.html 的 .list.cal 里。
- *
- * 连续日历不在这儿：它没有"铺几天"这回事（铺多久由滚动决定，见下面的 FLOW_*），
- * 列数也不是固定值（见 monthCols）。
- */
-const CAL: Partial<Record<ViewId, { days: number; cols: number }>> = {
-  calendar7: { days: 7, cols: 4 },
-}
-/**
- * 「连续日历」的视图 id。它不在 CAL 里 —— 那两个字段（days / cols）对它没意义：
- * 铺多久由滚动决定（见下面的 FLOW_*），列数由用户定（见 monthCols）。
- * 但"铺格子"这件事它和上面那一屏是一路的，所以 isCalView 得把它算进去 ——
- * 点任务不自动展开详情栏那条规矩跟着它走。
- */
+/** 「连续日历」的视图 id（点任务不自动展开详情栏） */
 const CAL_FLOW: ViewId = 'calendarFlow'
-/** 这一屏是不是"铺格子"的日历（7d / 连续日历）。它们点任务不自动展开详情栏 */
-const isCalView = (v: ViewId) => !!CAL[v] || v === CAL_FLOW
+const isCalView = (v: ViewId) => v === CAL_FLOW
 
 let tasks: Task[] = []
 let vault: VaultState | null = null
@@ -189,6 +167,8 @@ let sideCollapsed = false
  */
 let detailCollapsed = false
 const detailBySlot = Object.fromEntries(WIN_SLOTS.map(s => [s, false])) as Record<WinSlot, boolean>
+/** 「今天 / 最近 7 天 / 最近 30 天」底部的过往普通任务折叠区是否展开（仅当前视图会话内有效，切视图自动收起） */
+let pastOrdinaryOpen = false
 /** 右侧详情栏选中的任务；备注是否处于编辑态 */
 let selected: string | null = null
 let editing = false
@@ -243,13 +223,19 @@ const leaving = new Map<string, ReturnType<typeof setTimeout>>()
  * 淡出期间整行看着往下跳。记着旧值，它就停在原地慢慢淡掉。
  */
 const wasDoneAt = new Map<string, number>()
+/** 刚勾完的「重要 / 进行中」任务：进行中在完成时会被清掉，留这 450ms 内照旧按保留类淡出 */
+const wasCarried = new Set<string>()
 // 淡出动画的时长跟着这个常量走，免得两边各写一个数、改一处忘一处
 document.documentElement.style.setProperty('--linger', `${LINGER}ms`)
 function linger(id: string) {
-  const prev = tasks.find(t => t.id === id)?.completedAt
+  const cur = tasks.find(t => t.id === id)
+  const prev = cur?.completedAt
   if (prev !== undefined && prev !== null) wasDoneAt.set(id, prev)
+  if (cur && (cur.important || cur.inProgress)) wasCarried.add(id)
   clearTimeout(leaving.get(id))
-  leaving.set(id, setTimeout(() => { leaving.delete(id); wasDoneAt.delete(id); render() }, LINGER))
+  leaving.set(id, setTimeout(() => {
+    leaving.delete(id); wasDoneAt.delete(id); wasCarried.delete(id); render()
+  }, LINGER))
 }
 
 /**
@@ -305,42 +291,50 @@ const byOrder = (a: Task, b: Task) => compareOrder(a, b)
  */
 const pinFirst = (a: Task, b: Task) => pinRank(a) - pinRank(b)
 
+/**
+ * 过去未完成任务的分水岭：标了「重要」或「进行中」的需要跨天保留（浮到连续日历顶部的
+ * 「待续」条，也留在今天 / 7 天 / 30 天 / 7d 日历的逾期区里）；其余普通旧任务让它留在
+ * 原本那一天，不再撑爆今天和侧栏条数。
+ */
+const isCarried = (t: Task) =>
+  t.important || t.inProgress || (leaving.has(t.id) && wasCarried.has(t.id))
+const isPastTask = (t: Task, t0 = today()) =>
+  t.startAt !== undefined && dayStart(t.startAt) < t0
+const carriedOverdue = (list = undone()) => {
+  const t0 = today()
+  return list.filter(t => isPastTask(t, t0) && isCarried(t))
+    .sort((x, y) => pinFirst(x, y) || (x.startAt ?? 0) - (y.startAt ?? 0))
+}
+const ordinaryOverdue = (list = undone()) => {
+  const t0 = today()
+  return list.filter(t => isPastTask(t, t0) && !isCarried(t))
+    .sort((x, y) => (x.startAt ?? 0) - (y.startAt ?? 0))
+}
+const SHOWS_PAST_ORDINARY = new Set<ViewId>(['next7'])
+
+/** 固定周期且停在过去的保留任务（重要 / 进行中）：显示截至昨天一共欠了几期 */
+function missedBadge(t: Task): string {
+  if ((t.completedAt !== undefined && !leaving.has(t.id)) || !isCarried(t)) return ''
+  const n = overdueRepeatCount(t)
+  if (n <= 0) return ''
+  return `<span class="tag missed" title="${esc(S.missedCountTip(n))}">${esc(S.missedCount(n))}</span>`
+}
+
 function pick(v: ViewId): Task[] {
   const t0 = today()
-  if (v === 'today') return undone().filter(t => t.startAt !== undefined && t.startAt < t0 + DAY)
-  if (v === 'next7') return undone().filter(t => t.startAt !== undefined && t.startAt < t0 + DAY * 7)
-  // 日历视图和"最近 N 天"是同一批任务：逾期 + 今天起 N 天。没定日期的挂不到日历上
-  const cal = CAL[v]
-  if (cal) {
-    const t1 = t0 + DAY * cal.days
-    /**
-     * 开关打开：已完成的任务也进来，但**仍挂在原来安排的那天**（不是完成那天）——
-     * 格子上的安排不该因为事情提前做完就挪位置；什么时候了结的，行上那个 ✓ 时间说得清。
-     *
-     * 排期在今天之前的已完成任务**不进日历**：它们唯一的落脚点是第一格"已逾期"，
-     * 而那一格说的是"还没做完、拖着的事"；开关一开就把全部历史塞进去，那格就没法看了。
-     * 例外是**刚勾完的那一条**（在 leaving 里留 LINGER 毫秒）：让它在逾期格里淡出再走，
-     * 一勾就凭空消失会让人以为没勾上（见 calendarCells 和 calRow 的 fading）。
-     */
-    if (showDone) return alive().filter(t => {
-      if (t.startAt === undefined || t.startAt >= t1) return false
-      return t.completedAt === undefined || t.startAt >= t0 || leaving.has(t.id)
-    })
-    return undone().filter(t => t.startAt !== undefined && t.startAt < t1)
-  }
+  if (v === 'next7') return undone().filter(t =>
+    t.startAt !== undefined && t.startAt < t0 + DAY * 7 && (dayStart(t.startAt) >= t0 || isCarried(t)))
   /**
    * 「连续日历」：**所有排过期的任务**都进来，逾期的也照旧待在自己那天 ——
-   * 这一屏本来就该是这个样子：往上滚几天就看见拖了很久的事，不用另开一格收着
-   *（7d 那种"逾期单独占一格"是给固定几天的小窗口用的，这一屏没有"第一格"）。
+   * 重要 / 进行中的旧任务另外在网格顶部的「待续」吸顶托盘里浮出来，方便直接补勾或拖到今天。
    *
    * 所以这里**不按铺出来的日子筛**：铺到哪一天是滚动的事（见 FLOW_MAX_DAYS），
    * 拿它筛的话侧栏那个条数会跟着滚动一路变；格子按天分桶，范围外的自然分不进去。
-   * 没定日期的挂不到日历上（和 7d 一样），入口在别的视图。
+   * 没定日期的挂不到日历上，入口在「全部任务」。
    *
-   * 「显示已完成」打开后，打过钩的也进来，仍然挂在**原来安排的那天**（同上）。
+   * 「显示已完成」打开后，打过钩的也进来，仍然挂在**原来安排的那天**。
    */
   if (v === CAL_FLOW) return (showDone ? alive() : undone()).filter(t => t.startAt !== undefined)
-  if (v === 'next30') return undone().filter(t => t.startAt !== undefined && t.startAt < t0 + DAY * 30)
   if (v === 'all') return undone()
   // 已完成视图里取消勾选也一样，先留一秒
   if (v === 'done') return alive().filter(t => t.completedAt || leaving.has(t.id))
@@ -428,34 +422,10 @@ type CalCell = { key: string; label: string; wd: string; items: Task[]; overdue?
  * 日期格里不能开 —— 那里的位置归 order 管，开了之后把一条普通任务拖到重要任务上面会被弹回去。
  */
 const isDoneCell = (t: Task) => showDone && t.completedAt !== undefined
-const cellCmp = (imp: boolean) => (x: Task, y: Task) => {
+const byTime = (a: Task[]) => a.sort((x, y) => {
   if (isDoneCell(x) !== isDoneCell(y)) return isDoneCell(x) ? 1 : -1
-  if (imp) { const d = pinFirst(x, y); if (d) return d }
   return isDoneCell(x) ? y.completedAt! - x.completedAt! : byOrder(x, y)
-}
-const byTime = (a: Task[]) => a.sort(cellCmp(false))
-const byOverdue = (a: Task[]) => a.sort(cellCmp(true))
-
-function calendarCells(list: Task[], days: number): CalCell[] {
-  const t0 = today()
-  const over: Task[] = []
-  const byDay = new Map<number, Task[]>()
-  for (const t of list) {
-    // 一律按**原来安排的那天**归格（打过钩的也一样，见上面的说明）。
-    // 没定日期的挂不到日历上，入口在别的视图
-    if (t.startAt === undefined) continue
-    const d = dayStart(t.startAt)
-    if (d < t0) { over.push(t); continue }
-    const arr = byDay.get(d) ?? []
-    arr.push(t); byDay.set(d, arr)
-  }
-  const cells: CalCell[] = [{ key: 'overdue', label: S.overdue, wd: '', items: byOverdue(over), overdue: true }]
-  for (let i = 0; i < days; i++) {
-    const d = t0 + i * DAY
-    cells.push({ key: String(d), label: dayLabel(d), wd: weekday(d), items: byTime(byDay.get(d) ?? []), today: i === 0, day: d })
-  }
-  return cells
-}
+})
 
 const $ = (id: string) => document.getElementById(id)!
 
@@ -751,12 +721,17 @@ function render() {
       `<span class="ico">${v.ico}</span>${esc(S[v.id])}${n ? `<span class="n">${n}</span>` : ''}</button>`
   }).join('')
 
-  const v = VIEWS.find(x => x.id === view)!
-  $('vtitle').textContent = results ? S.searchTitle : S[v.id]
-  $('vsub').textContent = results ? S.searchSub(query.trim(), results.length) : v.sub()
   // 统计是回头看的一屏，不该在这里塞一条新任务进去（和已完成 / 垃圾桶一样）
-  ;($('addbar') as HTMLElement).style.display =
-    view === 'done' || view === 'stats' || view === 'trash' ? 'none' : 'flex'
+  const hasAddBar = view !== 'done' && view !== 'stats' && view !== 'trash'
+  ;($('addbar') as HTMLElement).style.display = hasAddBar ? 'flex' : 'none'
+  const vheadText = $('vheadtext') as HTMLElement
+  if (results) {
+    vheadText.innerHTML = `<div class="sub">${esc(S.searchSub(query.trim(), results.length))}</div>`
+  } else {
+    const n = pick(view).length
+    vheadText.innerHTML = `<span class="vhead-anchor">${esc(S[view])}</span>${
+      n ? `<span class="vhead-count">${n}</span>` : ''}`
+  }
   // 清空按钮：只在垃圾桶里、且真有东西可清的时候才出现
   const purge = $('purgeall') as HTMLButtonElement
   purge.textContent = S.purgeAll
@@ -785,32 +760,28 @@ function render() {
   const doneList = view === 'done' && !results
   $('list').classList.toggle('alldone', doneList)
   /**
-   * 日历视图：同一批任务（逾期 + 今天起 N 天）不走"分组标题 + 一列任务"那条路，
-   * 摊成日期格子（7d 是 4 列 × 2 行，列数写进 --cal-cols）。
-   * 搜索时仍然回到普通列表 —— 搜索结果按相关度排，摊到日历上没意义。
-   * 空库也不走下面那个"空状态"分支：日历把格子画出来本身就是有用的信息。
-   */
-  const cal = results ? undefined : CAL[view]
-  /**
    * 「连续日历」：一条"铺格子"的路，日子一天接一天铺下去（见下面那一段）。
    * 搜索时和别处一样退回普通列表，所以也带 !results。
    */
   const flow = !results && view === CAL_FLOW
-  // 「显示已完成」两个日历视图都有。7d 的格子是"逾期 + 未来 N 天"，连续日历是所有
-  // 排过期的日子；打开后打过钩的都留在**原来安排的那天**（见 pick / calendarCells）。
-  // 搜索结果是普通列表，这一处把它收起来
-  $('donesw').hidden = !cal && !flow
+  $('donesw').hidden = !flow
   setDoneSwitch()
-  // 「推演」只有连续日历这一屏有（7d 天数固定，铺不铺都行；见 projectDays）
   $('projectsw').hidden = !flow
   setProjectSwitch()
-  $('list').classList.toggle('cal', !!cal)
   $('list').classList.toggle('calflow', flow)
   $('list').classList.toggle('statsview', stats)
-  // 连续日历的顶栏（月份 / 每行几列 / 回到今天）。7d 没有这套东西，整块收起来
+  const mainEl = document.querySelector('.main') as HTMLElement
+  mainEl.classList.toggle('flowmode', flow)
+  ;($('vheadtext') as HTMLElement).hidden = flow
+  // 连续日历顶部的「待续」吸顶托盘：列数与下方 .calflowgrid 同步，按列对齐自动折行
+  const carryItems = flow ? carriedOverdue() : []
   const tools = $('caltools') as HTMLElement
-  tools.innerHTML = flow ? calTools() : ''
+  tools.innerHTML = flow ? calTools(carryItems.length) : ''
   tools.hidden = !flow
+  const carryEl = $('calcarry') as HTMLElement
+  if (flow) carryEl.style.setProperty('--cal-cols', String(monthCols))
+  carryEl.innerHTML = carryBarHtml(carryItems)
+  carryEl.hidden = !carryItems.length
   /**
    * 「统计」不走任务行那条路：列表整个换成统计面板。这一屏不显示详情栏，
    * 面板里的卡片和行都只是信息，不能点选任务。开关、格子布局在上面已经按
@@ -822,14 +793,6 @@ function render() {
     listEl.innerHTML = statsHtml(summarize(tasks))
     // 整块换了 DOM 之后把位置放回去：切进来是 0（顶部），页内重画则是刚才看到的地方
     listEl.scrollTop = statsScroll
-    restoreTitleEdit()
-    return
-  }
-  if (cal) {
-    $('list').style.setProperty('--cal-cols', String(cal.cols))
-    renderDetail()
-    $('list').innerHTML = calendarGrid(calendarCells(visible, cal.days))
-    restoreScroll()
     restoreTitleEdit()
     return
   }
@@ -870,10 +833,12 @@ function render() {
   const groups = results
     ? [{ label: '', wd: '', items: results }]     // 搜索结果按相关度排，不按日期分组
     : group(visible, view)
+  const pastOrd = !results && SHOWS_PAST_ORDINARY.has(view) ? ordinaryOverdue() : []
   if (!groups.reduce((n, g) => n + g.items.length, 0)) {
     $('list').innerHTML = `<div class="empty"><span class="big">🌿</span>${esc(
       results ? S.emptySearch
-      : view === 'trash' ? S.emptyTrash : view === 'done' ? S.emptyDone : S.emptyList)}</div>`
+      : view === 'trash' ? S.emptyTrash : view === 'done' ? S.emptyDone : S.emptyList)}</div>` +
+      pastOrdinaryHtml(pastOrd)
     renderDetail()
     restoreScroll()
     restoreTitleEdit()
@@ -888,7 +853,7 @@ function render() {
   $('list').innerHTML = groups.map(g => `<section class="group"${dayAttr(g)}>${
     g.label ? `<div class="ghead ${g.overdue ? 'overdue' : ''}">${g.label}${
       g.wd ? `<span class="wd">${g.wd}</span>` : ''}</div>` : ''
-  }${g.items.map(t => row(t, doneList)).join('')}</section>`).join('')
+  }${g.items.map(t => row(t, doneList)).join('')}</section>`).join('') + pastOrdinaryHtml(pastOrd)
   restoreScroll()
   restoreTitleEdit()
 }
@@ -1127,6 +1092,7 @@ function scoreBadge(done: number, total: number, ruleTotal: number): string {
 function setView(next: ViewId) {
   const from = viewSlot(view), to = viewSlot(next)
   const enteringStats = next === 'stats' && view !== 'stats'
+  if (next !== view) pastOrdinaryOpen = false
   view = next
   // 从别的视图进统计页，周期回到当前这一期；在这一屏里搜索 / 清搜索不算重新进入，
   // 保留刚才翻到的那一期。跨天的情况见 followToday。
@@ -1171,23 +1137,55 @@ function row(t: Task, doneList = false): string {
       first ? `<div class="notefirst">${esc(first)}</div>` : ''}</div>${
     time ? `<div class="when">${time}</div>` : ''}${
     rep ? `<span class="tag rep">↻ ${esc(rep)}</span>` : ''}${
+    !doneList ? missedBadge(t) : ''}${
     t.inProgress ? `<span class="tag doing" title="${esc(S.inProgress)}">${esc(S.inProgress)}</span>` : ''}
   </div>`
 }
 
-/** 日历视图整块：格子按 --cal-cols 铺开。7d 的第一格是"已逾期"，连续日历没有那格 */
-function calendarGrid(cells: CalCell[]): string {
-  return cells.map(c =>
-    // data-day：拖动改期时的落点靠它认。逾期那格是 'overdue'，只能当起手、不能当落点
-    `<section class="calcell${c.overdue ? ' overdue' : ''}${c.today ? ' today' : ''}" data-day="${c.key}">` +
-    `<div class="calhead"><span class="dl">${esc(c.label)}</span>` +
-    `<span class="ws">${c.wd ? `<span class="wd">${esc(c.wd)}</span>` : ''}` +
-    `${c.items.length ? `<span class="n">${c.items.length}</span>` : ''}</span></div>` +
-    (c.items.length
-      ? c.items.map(t => calRow(t, c)).join('')
-      // 空的一天给一道极淡的横杠：日历本来就常常是空的，别让人以为没画出来
-      : `<div class="calempty">–</div>`) +
-    `</section>`).join('')
+/** 「今天 / 最近 7 天 / 最近 30 天」底部：过往普通任务折叠区（默认收起，不计入侧栏条数） */
+function pastOrdinaryHtml(items: Task[]): string {
+  if (!items.length) return ''
+  return `<div class="past-ordinary">` +
+    `<button type="button" class="past-ordinary-btn" data-past-ordinary-toggle aria-expanded="${pastOrdinaryOpen}">` +
+    `<span>${pastOrdinaryOpen ? '▾' : '▸'}</span>` +
+    `<span>${esc(S.pastOrdinaryToggle(items.length))}</span>` +
+    `</button>` +
+    (pastOrdinaryOpen
+      ? `<section class="group past-ordinary-list" data-day="overdue">${items.map(t => row(t, false)).join('')}</section>`
+      : '') +
+    `</div>`
+}
+
+/** 连续日历顶部「待续」吸顶条里的一张横向小卡片 */
+function carryCard(t: Task): string {
+  const day = dayStart(t.startAt!)
+  const clock = !t.isAllDay ? hhmm(t.startAt!) : ''
+  const missed = missedBadge(t)
+  // 固定周期已挂「欠 N 次」时不再把重复标签挤进小卡片；afterCompletion 等算不出次数的留着重复标记
+  const rep = t.repeat && !missed ? describeRepeat(t.repeat, lang) : ''
+  const prog = t.inProgress ? `<span class="tag doing">${esc(S.inProgress)}</span>` : ''
+  return `<div class="task carry-card ${t.completedAt ? 'is-done' : ''} ${t.id === selected ? 'sel' : ''} ${
+               t.inProgress ? 'doing' : ''} ${
+               t.important ? 'important' : ''} ${
+               leaving.has(t.id) ? 'leaving' : ''}" data-task="${t.id}">` +
+    `<button class="box ${t.completedAt ? 'done' : ''}" ` +
+      `data-act="${t.completedAt ? 'task:uncomplete' : 'task:complete'}" data-id="${t.id}"></button>${prog}` +
+    `<div class="body">` +
+      `<div class="title" title="${esc(t.title)}">${esc(t.title)}</div>` +
+      `<div class="carry-meta">` +
+        `<button type="button" class="carry-date" data-jump-day="${day}" ` +
+          `title="${esc(S.carryJumpTip(dayFull(day)))}">${esc(dayLabel(day))}</button>` +
+        (clock ? `<span>${esc(clock)}</span>` : '') +
+        missed +
+        (rep ? `<span class="tag rep" title="↻ ${esc(rep)}">↻ ${esc(rep)}</span>` : '') +
+      `</div>` +
+    `</div></div>`
+}
+
+/** 连续日历顶部「待续」吸顶托盘：不加单独标题/收起行，直接按列对齐平铺，省出整行高度 */
+function carryBarHtml(items: Task[]): string {
+  if (!items.length) return ''
+  return `<div class="carry-cards" data-day="overdue">${items.map(carryCard).join('')}</div>`
 }
 
 /* ── 日历的顶栏 ──
@@ -1196,8 +1194,8 @@ function calendarGrid(cells: CalCell[]): string {
  * 用原生控件（select、button）就够，不自己画下拉 —— 那套在焦点和重画上最容易出岔子。
  */
 
-/** 顶栏那块。月份 / 列数 / 回到今天，切语言时会跟着重刷（render 每次都重建） */
-function calTools(): string {
+/** 顶栏那块。月份 / 回到今天 / 待续计数 / 列数，切语言时会跟着重刷（render 每次都重建） */
+function calTools(carryCount: number): string {
   // 月份跟着滚动走（onFlowScroll 只换那一行字，不整块重画）。
   // flowLabel 是 buildFlowSpan 摆好的，而顶栏比那一步先画（render：先顶栏、再铺格子），
   // 所以第一帧它还是上一屏那个月 —— 先报今天那个月，别让顶栏闪一下 NaN；
@@ -1207,10 +1205,14 @@ function calTools(): string {
       (_, i) => MONTH_CAL_COLS.min + i).map(n =>
       `<option value="${n}"${n === monthCols ? ' selected' : ''}>${esc(S.calendarCols(n))}</option>`).join('')}` +
     `</select></label>`
+  const carryTag = carryCount
+    ? `<span class="calcarry-tag">${esc(S.carryTitle)} <b>${carryCount}</b></span>`
+    : ''
   // 「回到今天」顶到最右边：左边是当前月份，两块分开摆才不显得挤在一起（见 .calnow）
   return `<div class="calpick">` +
     `<span class="calmonth">${esc(monthLabel(flowLabel || today()))}</span>` +
     `<button class="ghost calnow" data-caltoday>${esc(S.calendarToday)}</button>` +
+    carryTag +
     `</div>${cols}`
 }
 
@@ -1482,6 +1484,50 @@ function scrollToToday(): void {
 }
 
 /**
+ * 连续日历滚到指定某一天（从「待续」条点原日期时用），并短暂高亮那一格。
+ *
+ * 如果那一天比当前已铺出的最左/最早日期（flowFrom）还要早，先按整行往前补铺出来，
+ * 保证列对齐不乱；超出 FLOW_MAX_DAYS 靠山时最多补到靠山为止。
+ */
+function scrollToDay(day: number): void {
+  const list = $('list')
+  const grid = list.querySelector<HTMLElement>('.calflowgrid')
+  if (!grid) return
+  if (day < flowFrom && flowBack < FLOW_MAX_DAYS) {
+    const d1 = new Date(flowFrom), d0 = new Date(day)
+    const needDays = Math.round(
+      (Date.UTC(d1.getFullYear(), d1.getMonth(), d1.getDate()) -
+       Date.UTC(d0.getFullYear(), d0.getMonth(), d0.getDate())) / DAY,
+    )
+    const room = FLOW_MAX_DAYS - flowBack
+    // 多往前留一整行，跳过去之后上面还有上下文；总量必须是列数的整数倍
+    const want = (Math.ceil(needDays / monthCols) + 1) * monthCols
+    const n = Math.min(want, room - room % monthCols)
+    if (n > 0) {
+      const from = addDays(flowFrom, -n)
+      const before = list.scrollHeight
+      grid.insertAdjacentHTML('afterbegin',
+        flowBlockHtml(from, n, ctxOf(flowTasks, from, addDays(from, n - 1))))
+      flowFrom = from
+      flowBack += n
+      flowDays += n
+      list.scrollTop += list.scrollHeight - before
+    }
+  }
+  const cell = list.querySelector<HTMLElement>(`.calday[data-day="${day}"]`)
+  if (!cell) return
+  const off = cell.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+  list.scrollTo({ top: Math.max(0, off - 12), behavior: 'smooth' })
+  flowLabel = day
+  const box = document.querySelector<HTMLElement>('#caltools .calmonth')
+  if (box) box.textContent = monthLabel(day)
+  cell.classList.remove('jump-flash')
+  void cell.offsetWidth
+  cell.classList.add('jump-flash')
+  setTimeout(() => cell.classList.remove('jump-flash'), 1200)
+}
+
+/**
  * 进这一屏（从别的列表切过来、或者重开应用落在这儿）：重铺一段，把**今天那一行**摆到
  * 可视区顶上。每次都重铺而不是接着上次那一段：滚动位置本来就留不住，重铺最省事，
  * 也顺带把很久没打开、已经过去的那些日子收回来。
@@ -1611,13 +1657,15 @@ function calRow(t: Task, cell: CalCell): string {
       : clock
   const when = cell.compact && done ? '' : fullWhen
   const rep = t.repeat ? describeRepeat(t.repeat, lang) : ''
+  const missed = !done ? missedBadge(t) : ''
   /** 窄格那一行的悬浮提示：完整的完成说法 + 重复规则（正文里装不下，见上面那段） */
   const tip = cell.compact ? [fullWhen, rep ? `↻ ${rep}` : ''].filter(Boolean).join(' ') : ''
   // 窄格里整行元信息都可能被截断（时间和重复标签挤在 70px 里），所以把完整的那串
   // 挂到这一行的 title 上 —— 截掉的是什么，悬浮一下就看得到。
   // 有 tip 就照样把这个空壳画出来（窄格里已完成的那行正文是空的），否则没地方挂提示
-  const meta = when || rep || tip
+  const meta = when || rep || missed || tip
     ? `<div class="calmeta"${tip ? ` title="${esc(tip)}"` : ''}>${when ? `<span>${esc(when)}</span>` : ''}${
+        missed}${
         // 重复标签在格子里放不下就截成省略号（见 index.html 的 .calrow .calmeta .tag.rep），
         // 所以整条规则挂在标签自己的 title 上 —— 截掉的那半句悬浮就看得到
         rep ? `<span class="tag rep" title="↻ ${esc(rep)}">↻ ${esc(rep)}</span>` : ''}</div>`
@@ -1874,8 +1922,8 @@ document.addEventListener('mousedown', (e) => {
   actedOnMousedown = false
   whenBusy = false
   const target = e.target as HTMLElement
-  // 连续日历顶栏那几件控件（月份、列数下拉、回到今天）：不是任务行，让后面的分支整个让开
-  if (target.closest('#caltools')) return
+  // 连续日历顶栏那几件控件（月份、列数下拉、回到今天）及折叠/定位按钮：不是任务行，让后面的分支整个让开
+  if (target.closest('#caltools, [data-jump-day], [data-past-ordinary-toggle]')) return
   if (target.closest('#dmeta')) whenBusy = true
   const btn = target.closest<HTMLElement>('[data-act]')
   if (btn) {
@@ -1910,9 +1958,8 @@ document.addEventListener('mousedown', (e) => {
   // 拦下默认行为：否则浏览器会在 mousedown 之后把焦点移到"被点的那个元素"上，
   // 而那个元素刚被 render() 换掉了 —— 焦点落到 body，输入框当场又被 focusout 关掉
   e.preventDefault()
-  // 日历格子里的标题要等 pointerup 才进编辑态：这中间可能变成一次"拖到别的天"，
-  // 一按下就进编辑的话，就没法从标题上起手拖了（见下面 pointerup 那段）
-  if (row.closest('.calcell')) return
+  // 日历格子与「待续」卡片里的标题要等 pointerup 才决定是拖还是点：一按下就进编辑就没法从标题起手拖
+  if (row.closest('.calcell, #calcarry')) return
   beginTitleEdit(row.dataset['task']!, e.clientX, e.clientY)
   actedOnMousedown = true
 })
@@ -2116,7 +2163,7 @@ document.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return
   const target = e.target as HTMLElement
   const row = target.closest<HTMLElement>('[data-task]')
-  if (!row || target.closest('[data-act]')) return      // 圆圈还是走勾选那条路
+  if (!row || target.closest('[data-act], [data-jump-day]')) return      // 圆圈走勾选、日期走跳转
   // 只有"某一天"里的行能拖（逾期和未安排那两组没有 data-day）。落点可以是别的天，
   // 所以这里看的是**起手那一行**在哪
   if (!row.closest<HTMLElement>('[data-day]')?.dataset['day']) return
@@ -2126,8 +2173,9 @@ document.addEventListener('pointerdown', (e) => {
   // 收掉（见下面 pointermove），那条路能拖是因为列表的标题在 mousedown 就进编辑态，
   // 不起手拖就等于没有"拖上一整行"这个手势了
   if (row.closest('.calcell') && titleEditing === row.dataset['task']) return
-  calDrag = { id: row.dataset['task']!, kind: row.closest('.calcell') ? 'cal' : 'list',
-              x: e.clientX, y: e.clientY, title: !!target.closest('.title'), on: false, drop: null }
+  const inCarry = !!row.closest('#calcarry')
+  calDrag = { id: row.dataset['task']!, kind: row.closest('.calcell') || inCarry ? 'cal' : 'list',
+              x: e.clientX, y: e.clientY, title: !!target.closest('.title') && !inCarry, on: false, drop: null }
 })
 
 document.addEventListener('pointermove', (e) => {
@@ -2152,7 +2200,7 @@ document.addEventListener('pointermove', (e) => {
     }
     d.on = true
     document.body.classList.add('caldragging')
-    document.querySelector<HTMLElement>(`[data-task="${d.id}"]`)?.classList.add('dragging')
+    document.querySelectorAll<HTMLElement>(`[data-task="${d.id}"]`).forEach(el => el.classList.add('dragging'))
     showGhost(d.id, e.clientX, e.clientY)
     startAutoScroll()
   } else moveGhost(e.clientX, e.clientY)
@@ -2309,6 +2357,17 @@ document.addEventListener('click', async (e) => {
     scrollToToday()
     return
   }
+  const jump = target.closest<HTMLElement>('[data-jump-day]')
+  if (jump) {
+    const day = Number(jump.dataset['jumpDay'])
+    if (Number.isFinite(day)) scrollToDay(day)
+    return
+  }
+  if (target.closest('[data-past-ordinary-toggle]')) {
+    pastOrdinaryOpen = !pastOrdinaryOpen
+    render()
+    return
+  }
   if (target.id === 'dclear' && selected) {
     // 走和"手动把时间框清空"完全同一条路：日期不动，任务变成全天
     ;($('dtime') as HTMLInputElement).value = ''
@@ -2327,7 +2386,7 @@ document.addEventListener('click', async (e) => {
     const id = taskRow.dataset['task']!
     selected = id
     remember(id)
-    if (target.closest('.title')) { beginTitleEdit(id, e.clientX, e.clientY); return }
+    if (target.closest('.title') && !taskRow.closest('#calcarry')) { beginTitleEdit(id, e.clientX, e.clientY); return }
     titleEditing = null
     // 普通视图（最近 7 天 / 30 天这些）里点任务就把详情栏拉回来：收起只是想把列表
     // 铺满看安排，点一条就是想看它的详情，没道理还要再点一次 » 才展开。
