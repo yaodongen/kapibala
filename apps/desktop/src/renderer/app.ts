@@ -2011,7 +2011,7 @@ type DropHit = {
   lineAfter: boolean
 }
 let calDrag: CalDrag | null = null
-/** 刚拖完，压掉随之而来的那次 click（不然会顺手把任务选中、打开备注） */
+/** 刚拖完，压掉随之而来的那次 click（拖完已经在 pointerup 里选中了，别再顺手进标题/备注编辑） */
 let suppressClick = false
 let dragGhost: HTMLElement | null = null
 
@@ -2220,9 +2220,36 @@ document.addEventListener('pointerup', (e) => {
     return
   }
   suppressClick = true
-  if (hit) void applyCalDrop(id, hit)
+  if (hit) {
+    selectDragged(id)
+    void applyCalDrop(id, hit)
+  }
 })
 window.addEventListener('blur', endCalDrag)      // 指针跑出窗口松手，收不到 pointerup
+
+/**
+ * 拖完一条任务后把它切为当前选中项，让列表高亮和右侧详情栏同步跟过去。
+ *
+ * 切之前先把正在编辑的输入框交出去（走各自的保存/收起路径）：日历格子里从标题起手
+ * 拖时 mousedown 拦下了默认行为，上一个任务的标题或备注框可能还拿着焦点 —— 不先
+ * blur 直接改 selected，saveTitle 会把旧输入存到新选中的任务上，renderDetail 也会
+ * 因为焦点守卫跳过重建。
+ */
+function selectDragged(id: string) {
+  if (!tasks.some(x => x.id === id)) return
+  const active = document.activeElement as HTMLElement | null
+  if (active && active !== document.body && active.closest('#detail, [data-titleedit]')) active.blur()
+  const note = document.querySelector<HTMLTextAreaElement>('[data-noteedit]')
+  if (note) void saveNote(note)
+  const titleInput = document.querySelector<HTMLInputElement>('[data-titleedit]')
+  if (titleInput && titleEditing) void saveRowTitle(titleInput)
+  selected = id
+  remember(id)
+  editing = false
+  titleEditing = null
+  if (customFor === 'detail') customFor = null
+  render()
+}
 
 /** 改期到某一天：时刻、分秒都留着；全天任务本来就是零点，改完还是全天 */
 function sameClockOn(from: number, day: number): number {

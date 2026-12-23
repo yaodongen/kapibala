@@ -2,6 +2,11 @@
 
 All notable changes to Kapibala, newest first. One entry per released version: date, version, one line per language. Dates follow the commit date of that version in git.
 
+## 1.12.13 — 2026-12-23
+
+- Dragging a task to reschedule or reorder it in the continuous calendar (including from the sticky **Still open** shelf) now selects that task automatically so the highlight and detail pane follow it, after saving any in-progress edit in the previously selected task.
+- 在连续日历（含顶部「待续」托盘）中拖动任务改期或排序后，焦点和右侧详情栏会自动切换到被拖动的这条任务，并在此前先妥善保存上一条任务中尚未提交的编辑。
+
 ## 1.12.12 — 2026-12-20
 
 - Past **Important** and **Doing** tasks now stay visible in a sticky **Still open** shelf at the top of the continuous calendar (column-aligned with the grid below, with a subtle left stripe, click-to-jump dates, drag-to-reschedule and a missed-occurrence badge for fixed recurring tasks that must be caught up one by one); ordinary past tasks stay tucked away in the past, and **Next 7 days** keeps them folded at the bottom instead of counting them into the sidebar badge. The sidebar is trimmed to six views (dropping Today, Next 30 days and Calendar 7d, with old `ui.json` entries mapped seamlessly), and every view now shares one compact single-row header.
